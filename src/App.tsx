@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { generateNextReminder } from './services/recurrence';
 import {
   Gem,
   Bell,
@@ -400,6 +401,18 @@ export default function App() {
     await updateReminderStatus(reminder.id, nextStatus);
     if (nextStatus === 'completed') {
       notificationManager.cancelReminder(reminder.id);
+      const allReminders = await getAllReminders();
+const nextOccurrence = generateNextReminder(
+  reminder,
+  new Set(allReminders.map((r) => r.id))
+);
+if (nextOccurrence) {
+  await saveReminder(nextOccurrence);
+  notificationManager.scheduleReminder(
+    nextOccurrence,
+    config.notificationChime
+  );
+}
     } else {
       notificationManager.scheduleReminder(
         { ...reminder, status: nextStatus },
