@@ -12,6 +12,15 @@ export type ReminderStatus = 'active' | 'completed' | 'snoozed' | 'missed';
 
 export type ModuleState = 'closed' | 'open' | 'active' | 'processing' | 'saved' | 'error';
 
+export type RecurrenceFrequency = 'daily' | 'weekly' | 'monthly' | 'custom';
+
+export interface RecurrenceRule {
+  frequency: RecurrenceFrequency;
+  interval: number;
+  intervalUnit?: 'days' | 'weeks' | 'months';
+  endsAt?: number | null;
+}
+
 export interface Reminder {
   id: string;
   title: string;
@@ -23,6 +32,9 @@ export interface Reminder {
   voiceNoteId?: string;
   soundEnabled: boolean;
   snoozeCount: number;
+  recurrence?: RecurrenceRule;
+  parentReminderId?: string;
+  occurrenceTimestamp?: number;
 }
 
 export interface VoiceNote {

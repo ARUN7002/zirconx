@@ -57,6 +57,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
   const [notes, setNotes] = useState('');
   const [priority, setPriority] = useState<PriorityLevel>('normal');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [repeatFrequency, setRepeatFrequency] = useState<'none' | 'daily' | 'weekly' | 'monthly'>('none');
 
   // Date fields: Day (DD), Month (MM), Year (YYYY) - fully editable with mobile numeric keypad
   const [dayStr, setDayStr] = useState('');
@@ -346,6 +347,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             priority,
             status: targetTime > Date.now() ? 'active' : reminderToEdit.status,
             soundEnabled,
+            recurrence: repeatFrequency === 'none' ? undefined : { frequency: repeatFrequency, interval: 1 },
           }
         : {
             id: 'rem_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36),
@@ -357,6 +359,7 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
             status: 'active',
             soundEnabled,
             snoozeCount: 0,
+            recurrence: repeatFrequency === 'none' ? undefined : { frequency: repeatFrequency, interval: 1 },
           };
 
       await onSave(reminderData);
@@ -852,6 +855,21 @@ export const ManualReminderModal: React.FC<ManualReminderModalProps> = ({
                   />
                 </button>
               </div>
+
+              {/* Repeat Options */}
+<div className="flex items-center justify-between p-3.5 bg-white/50 dark:bg-zinc-950/70 border border-black/5 dark:border-white/10 rounded-xl">
+  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-200">Repeat</div>
+  <select
+    value={repeatFrequency}
+    onChange={(e) => setRepeatFrequency(e.target.value as 'none' | 'daily' | 'weekly' | 'monthly')}
+    className="text-xs rounded-lg px-2 py-1 bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10"
+  >
+    <option value="none">Does not repeat</option>
+    <option value="daily">Daily</option>
+    <option value="weekly">Weekly</option>
+    <option value="monthly">Monthly</option>
+  </select>
+</div>
 
               {/* Real-time Schedule Summary Banner */}
               <div className="p-3 bg-white/40 dark:bg-zinc-950/60 border border-[#00F5A0]/20 rounded-xl flex items-center justify-between text-xs">
