@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Reminder, VoiceNote, VaultItem, SystemConfig, ChatMessage, UserName } from '../types';
-
+import { Reminder, VoiceNote, VaultItem, VaultItemMetadata, SystemConfig, ChatMessage, UserName } from '../types';
 export type { UserName };
 export type AuthorizedUserName = UserName;
 
@@ -19,7 +18,7 @@ export function normalizeUserName(input: string): string | null {
 
 export const normalizeAuthorizedUser = normalizeUserName;
 
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let currentActiveUser: string | null = null;
 let currentDbName = '';
@@ -133,7 +132,26 @@ export async function getDB(): Promise<IDBDatabase> {
         vaultStore.createIndex('fileHash', 'fileHash', { unique: false });
         vaultStore.createIndex('createdAt', 'createdAt', { unique: false });
       }
+      // Vault Metadata Store
+      if (!db.objectStoreNames.contains('vault_metadata')) {
+        const metadataStore = db.createObjectStore('vault_metadata', { keyPath: 'id' });
+        const vaultStore = request.transaction!.objectStore('vault_items');
+        const cursorRequest = vaultStore.openCursor();
 
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (cursor) {
+            const item = cursor.value as VaultItem;
+            const metadata: VaultItemMetadata = {
+              id: item.id,
+              fileName: item.fileName,
+              tags: [],
+            };
+            metadataStore.put(metadata);
+            cursor.continue();
+          }
+        };
+      }
       // 4. System Config Store
       if (!db.objectStoreNames.contains('system_config')) {
         db.createObjectStore('system_config', { keyPath: 'key' });
@@ -351,32 +369,102 @@ export async function getAllVaultItems(): Promise<VaultItem[]> {
 }
 
 export async function saveVaultItem(item: VaultItem): Promise<void> {
-  const MAX_BYTES = 50 * 1024 * 1024; // 52,428,800 bytes
+  const MAX_BYTES = 50 * 1024 * 1024;
+
   if (item.fileSizeBytes >= MAX_BYTES) {
-    throw new Error(`Vault rule violation: File size exceeds 50 MB limit.`);
+    throw new Error('Vault rule violation: File size exceeds 50 MB limit.');
   }
 
   const db = await getDB();
+
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('vault_items', 'readwrite');
+    const tx = db.transaction(
+      ['vault_items', 'vault_metadata'],
+      'readwrite'
+    );
+
     const store = tx.objectStore('vault_items');
-    const req = store.put(item);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
+    const metadataStore = tx.objectStore('vault_metadata');
+
+    const req = metadataStore.get(item.id);
+
+    req.onsuccess = () => {
+      const metadata: VaultItemMetadata = {
+        id: item.id,
+        fileName: item.fileName,
+        tags: req.result?.tags ?? [],
+      };
+
+      store.put(item);
+      metadataStore.put(metadata);
+    };
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
 export async function deleteVaultItem(id: string): Promise<void> {
   const db = await getDB();
+
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('vault_items', 'readwrite');
-    const store = tx.objectStore('vault_items');
-    const req = store.delete(id);
-    req.onsuccess = () => resolve();
+    const tx = db.transaction(
+      ['vault_items', 'vault_metadata'],
+      'readwrite'
+    );
+
+    tx.objectStore('vault_items').delete(id);
+    tx.objectStore('vault_metadata').delete(id);
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+// Vault Metadata Functions
+export async function getAllVaultMetadata(): Promise<VaultItemMetadata[]> {
+  const db = await getDB();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('vault_metadata', 'readonly');
+    const store = tx.objectStore('vault_metadata');
+    const req = store.getAll();
+
+    req.onsuccess = () => resolve(req.result || []);
     req.onerror = () => reject(req.error);
   });
 }
 
+export async function updateVaultTags(
+  id: string,
+  tags: string[]
+): Promise<void> {
+  const db = await getDB();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('vault_metadata', 'readwrite');
+    const store = tx.objectStore('vault_metadata');
+    const req = store.get(id);
+
+    req.onsuccess = () => {
+      if (!req.result) {
+        tx.abort();
+        reject(new Error('PDF metadata not found'));
+        return;
+      }
+
+      store.put({
+        ...req.result,
+        tags: tags,
+      });
+    };
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 // Boot Check & Reconciliation Loop
 export async function reconcileMissedReminders(): Promise<{ missedCount: number; reconciledCount: number }> {
   const db = await getDB();
