@@ -17,23 +17,35 @@ import {
   FileCheck,
   Download,
 } from 'lucide-react';
-import { VaultItem } from '../types';
+import { VaultItem,VaultItemMetadata } from '../types';
 import { computeFileHash } from '../services/db';
 
 interface LibraryVaultModalProps {
   isOpen: boolean;
   onClose: () => void;
   vaultItems: VaultItem[];
+  vaultMetadata: VaultItemMetadata[];
+  vaultSearch: string;
+  setVaultSearch: (value: string) => void;
+  selectedTag: string;
+  setSelectedTag: (value: string) => void;
   onUploadItem: (item: VaultItem) => Promise<void>;
   onDeleteItem: (id: string) => Promise<void>;
+  onUpdateTags: (id: string, tags: string[]) => Promise<void>;
 }
 
 export const LibraryVaultModal: React.FC<LibraryVaultModalProps> = ({
   isOpen,
   onClose,
   vaultItems,
+  vaultMetadata,
+  vaultSearch,
+  setVaultSearch,
+  selectedTag,
+  setSelectedTag,
   onUploadItem,
   onDeleteItem,
+  onUpdateTags,
 }) => {
   const MAX_FILE_BYTES = 50 * 1024 * 1024; // 52,428,800 bytes (50 MB)
 
@@ -70,7 +82,27 @@ export const LibraryVaultModal: React.FC<LibraryVaultModalProps> = ({
   }, [selectedPreviewItem]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+ const allTags = [...new Set(
+  vaultMetadata.flatMap(item =>
+    item.tags.map(tag => tag.toLowerCase())
+  )
+)].sort();
 
+const filteredVaultItems = vaultItems.filter((item) => {
+  const matchesSearch = item.fileName
+    .toLowerCase()
+    .includes(vaultSearch.trim().toLowerCase());
+
+  const tags = vaultMetadata.find(
+    m => m.id === item.id
+  )?.tags ?? [];
+
+  const matchesTag = !selectedTag || tags.some(
+    tag => tag.toLowerCase() === selectedTag.toLowerCase()
+  );
+
+  return matchesSearch && matchesTag;
+});
   if (!isOpen) return null;
 
   const totalBytes = vaultItems.reduce((acc, item) => acc + item.fileSizeBytes, 0);
@@ -275,15 +307,48 @@ export const LibraryVaultModal: React.FC<LibraryVaultModalProps> = ({
               <span>Secured Vault Documents</span>
               <span>Permanence: Verified</span>
             </div>
-
-            {vaultItems.length === 0 ? (
+            <div className="flex gap-2">
+  <input
+    type="text"
+    placeholder="Search PDF documents..."
+    value={vaultSearch}
+    onChange={(e) => setVaultSearch(e.target.value)}
+    className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent p-2 text-sm"
+  />
+  <button
+    type="button"
+   onClick={() => {
+  setVaultSearch('');
+  setSelectedTag('');
+}}
+    className="px-3 text-sm"
+  >
+    Clear
+  </button>
+</div>
+<select
+  aria-label="Filter PDF documents by tag"
+  value={selectedTag}
+  onChange={(e) => setSelectedTag(e.target.value)}
+  className="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-2 text-sm"
+>
+  <option value="">All Tags</option>
+  {allTags.map(tag => (
+    <option key={tag} value={tag}>
+      {tag}
+    </option>
+  ))}
+</select>
+            {filteredVaultItems.length === 0 ? (
               <div className="p-8 text-center bg-white/30 dark:bg-zinc-950/40 rounded-2xl border border-black/5 dark:border-white/10 text-slate-500 dark:text-zinc-400 text-xs">
                 <FileText className="w-8 h-8 text-slate-400 dark:text-zinc-600 mx-auto mb-2" />
-                No documents in vault yet. Import critical PDFs for safe local custody.
+                {vaultItems.length === 0
+  ? "No documents in vault yet. Import critical PDFs for safe local custody."
+  : "No matching PDF documents found."}
               </div>
             ) : (
               <div className="space-y-2">
-                {vaultItems.map((item) => (
+                {filteredVaultItems.map((item) => (
                   <div
                     key={item.id}
                     className="flex items-center justify-between p-3.5 bg-white/50 dark:bg-zinc-950/70 border border-black/5 dark:border-white/10 rounded-2xl hover:border-[#00F5A0]/40 transition"
@@ -296,6 +361,30 @@ export const LibraryVaultModal: React.FC<LibraryVaultModalProps> = ({
                         <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
                           {item.fileName}
                         </h4>
+                        <div className="flex flex-wrap items-center gap-1 mt-1">
+  {(vaultMetadata.find(m => m.id === item.id)?.tags ?? []).map(tag => (
+    <span key={tag} className="px-2 py-1 rounded bg-emerald-500/10 text-emerald-500 text-xs">
+      {tag}
+    </span>
+  ))}
+  <button
+    type="button"
+    className="text-xs text-emerald-500"
+    onClick={async () => {
+      const currentTags = vaultMetadata.find(m => m.id === item.id)?.tags ?? [];
+      const input = window.prompt('Enter tags separated by commas', currentTags.join(', '));
+      if (input === null) return;
+      const tags = [...new Set(input.split(',').map(t => t.trim()).filter(Boolean))];
+      try {
+        await onUpdateTags(item.id, tags);
+      } catch {
+        setErrorMsg('Failed to update PDF tags.');
+      }
+    }}
+  >
+    Edit Tags
+  </button>
+</div>
                         <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400 font-mono mt-0.5">
                           <span>{formatFileSize(item.fileSizeBytes)}</span>
                           <span>•</span>

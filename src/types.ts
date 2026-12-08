@@ -60,6 +60,11 @@ export interface VaultItem {
   isPermanent: boolean; // Invariant: true, never auto-deleted
   dataUrl?: string; // base64 / blob URL for local viewing
 }
+export interface VaultItemMetadata {
+  id: string;
+  fileName: string;
+  tags: string[];
+}
 
 export type DisplayMode = 'auto' | 'mobile' | 'desktop';
 

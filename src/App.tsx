@@ -51,6 +51,8 @@ import {
   toggleSaveVoiceNote,
   deleteVoiceNote,
   getAllVaultItems,
+  getAllVaultMetadata,
+  updateVaultTags,
   saveVaultItem,
   deleteVaultItem,
   getSystemConfig,
@@ -90,6 +92,9 @@ export default function App() {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [voiceNotes, setVoiceNotes] = useState<VoiceNote[]>([]);
   const [vaultItems, setVaultItems] = useState<VaultItem[]>([]);
+  const [vaultMetadata, setVaultMetadata] = useState<import('./types').VaultItemMetadata[]>([]);
+  const [vaultSearch, setVaultSearch] = useState('');
+  const [selectedTag, setSelectedTag] = useState('');
   const [config, setConfig] = useState<SystemConfig>({
     retentionDays: 20,
     voiceLanguage: 'en-US',
@@ -283,6 +288,9 @@ export default function App() {
     setReminders([]);
     setVoiceNotes([]);
     setVaultItems([]);
+    setVaultMetadata([]);
+    setVaultSearch('');
+    setSelectedTag('');
     setActiveFiredReminder(null);
     setIsManualModalOpen(false);
     setIsVoiceModalOpen(false);
@@ -308,6 +316,9 @@ export default function App() {
     setReminders([]);
     setVoiceNotes([]);
     setVaultItems([]);
+    setVaultMetadata([]);
+    setVaultSearch('');
+    setSelectedTag('');
     setActiveFiredReminder(null);
     setIsManualModalOpen(false);
     setIsVoiceModalOpen(false);
@@ -349,16 +360,19 @@ export default function App() {
   }, []);
 
   const refreshAllData = useCallback(async () => {
-    const [fetchedReminders, fetchedVoices, fetchedVault, fetchedConfig] = await Promise.all([
-      getAllReminders(),
-      getAllVoiceNotes(),
-      getAllVaultItems(),
-      getSystemConfig(),
-    ]);
-    setReminders(fetchedReminders);
-    setVoiceNotes(fetchedVoices);
-    setVaultItems(fetchedVault);
-    setConfig(fetchedConfig);
+    const [fetchedReminders, fetchedVoices, fetchedVault, fetchedConfig, fetchedMetadata] = await Promise.all([
+  getAllReminders(),
+  getAllVoiceNotes(),
+  getAllVaultItems(),
+  getSystemConfig(),
+  getAllVaultMetadata(),
+]);
+
+setReminders(fetchedReminders);
+setVoiceNotes(fetchedVoices);
+setVaultItems(fetchedVault);
+setConfig(fetchedConfig);
+setVaultMetadata(fetchedMetadata);
     if (fetchedConfig.displayMode) {
       const local = localStorage.getItem('zircon_display_mode') as DisplayMode | null;
       if (!local) {
@@ -1982,10 +1996,19 @@ if (nextOccurrence) {
           isOpen={isVaultModalOpen}
           onClose={() => setIsVaultModalOpen(false)}
           vaultItems={vaultItems}
+          vaultMetadata={vaultMetadata}
+          vaultSearch={vaultSearch}
+          setVaultSearch={setVaultSearch}
+          selectedTag={selectedTag}
+          setSelectedTag={setSelectedTag}
           onUploadItem={handleUploadVaultItem}
           onDeleteItem={handleDeleteVaultItem}
-        />
-      )}
+        onUpdateTags={async (id, tags) => {
+  await updateVaultTags(id, tags);
+  setVaultMetadata(await getAllVaultMetadata());
+}}
+/>
+)}
 
       {isHealthModalOpen && (
         <SystemHealthModal
