@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { CreateMLCEngine, MLCEngine, InitProgressReport } from '@mlc-ai/web-llm';
+import type { MLCEngine, InitProgressReport } from '@mlc-ai/web-llm';
 
 export interface WebLLMModelOption {
   id: string;
@@ -64,6 +64,7 @@ class WebLLMService {
 
     this.isInitializing = true;
     try {
+      const { CreateMLCEngine } = await import('@mlc-ai/web-llm');
       this.engine = await CreateMLCEngine(modelId, {
         initProgressCallback: onProgress,
         logLevel: 'WARN',
